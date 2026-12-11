@@ -2,6 +2,14 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
+import { normalizeBrazilPhone } from "@/lib/phone";
+
+// The number Evolution reports back for the instance is normalised the same
+// way the one the user typed is: it is written to the same column, and that
+// column names the per-tenant agent tables. Falls back to what we already
+// have rather than storing something unusable.
+const fromInstance = (value: unknown, fallback: string | null): string | null =>
+  normalizeBrazilPhone(typeof value === "string" ? value : null) ?? fallback;
 
 export type WhatsAppStatus = "disconnected" | "pending" | "active";
 
@@ -21,8 +29,20 @@ export const useWhatsApp = () => {
   const connectedNumber: string | null = profile?.whatsapp_number ?? null;
   const connectedPhoto: string | null = profile?.whatsapp_photo ?? null;
 
-  const connect = useCallback(async (phone: string) => {
+  const connect = useCallback(async (rawPhone: string) => {
     if (!user || !profile) return;
+
+    // Normalised here and not only in Settings: this is the one place every
+    // connect goes through, and the number is what the per-tenant agent tables
+    // are named after, so an unusable one costs the account its agent state.
+    // The database refuses it too (trigger `profiles_normalize_whatsapp`);
+    // stopping here is what turns that into a message instead of a 500.
+    const phone = normalizeBrazilPhone(rawPhone);
+    if (phone === null) {
+      toast.error("Número inválido. Use DDD + número, ex.: 11 99999-9999.");
+      return;
+    }
+
     setLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke("webhook-proxy", {
@@ -46,9 +66,9 @@ export const useWhatsApp = () => {
           .from("profiles")
           .update({
             whatsapp_status: "active",
-            whatsapp_number: data.instance_number || phone,
+            whatsapp_number: fromInstance(data.instance_number, phone),
             whatsapp_photo: data.instance_photo || null,
-            whatsapp_number_last: data.instance_number || phone,
+            whatsapp_number_last: fromInstance(data.instance_number, phone),
           })
           .eq("id", user.id);
         await refreshProfile();
@@ -97,9 +117,9 @@ export const useWhatsApp = () => {
           .from("profiles")
           .update({
             whatsapp_status: "active",
-            whatsapp_number: data.instance_number || null,
+            whatsapp_number: fromInstance(data.instance_number, null),
             whatsapp_photo: data.instance_photo || null,
-            whatsapp_number_last: data.instance_number || null,
+            whatsapp_number_last: fromInstance(data.instance_number, null),
           })
           .eq("id", user.id);
         toast.success("WhatsApp conectado com sucesso!");
@@ -164,7 +184,7 @@ export const useWhatsApp = () => {
           .from("profiles")
           .update({
             whatsapp_status: "active",
-            whatsapp_number: data.instance_number || connectedNumber,
+            whatsapp_number: fromInstance(data.instance_number, connectedNumber),
             whatsapp_photo: data.instance_photo || null,
           })
           .eq("id", user.id);

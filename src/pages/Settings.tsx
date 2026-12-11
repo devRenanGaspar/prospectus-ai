@@ -23,6 +23,7 @@ import SupportCard from "@/components/SupportCard";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useWhatsApp } from "@/hooks/useWhatsApp";
+import { isValidBrazilPhone } from "@/lib/phone";
 import { useRequestAccountDeletion } from "@/hooks/useAccountDeletion";
 import { useCurrentSubscription, usePlans } from "@/hooks/usePlans";
 import {
@@ -458,11 +459,28 @@ const Settings = () => {
                             onChange={(e) => setPhoneInput(e.target.value)}
                             placeholder="+55 11 99999-9999"
                             disabled={whatsapp.loading}
+                            aria-invalid={phoneInput.trim() !== "" && !isValidBrazilPhone(phoneInput)}
+                            aria-describedby="whatsapp-phone-hint"
                           />
+                          {/* Checked before the connect is attempted: this number
+                              names the per-tenant agent tables, so an unusable
+                              one leaves the account without agent state. */}
+                          <p
+                            id="whatsapp-phone-hint"
+                            className={
+                              phoneInput.trim() !== "" && !isValidBrazilPhone(phoneInput)
+                                ? "text-xs text-destructive"
+                                : "text-xs text-muted-foreground"
+                            }
+                          >
+                            {phoneInput.trim() !== "" && !isValidBrazilPhone(phoneInput)
+                              ? "Número inválido. Use DDD + número, ex.: 11 99999-9999."
+                              : "DDD + número. O 55 do Brasil é adicionado sozinho."}
+                          </p>
                         </div>
                         <Button
                           onClick={() => whatsapp.connect(phoneInput)}
-                          disabled={whatsapp.loading || !phoneInput.trim()}
+                          disabled={whatsapp.loading || !isValidBrazilPhone(phoneInput)}
                         >
                           {whatsapp.loading ? (
                             <Loader2 className="h-4 w-4 animate-spin mr-1" />

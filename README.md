@@ -234,7 +234,7 @@ and the detection worked while the response did not — nothing was paging anyon
 
 ## Evaluation and testing
 
-222 tests run in CI on every pull request -- 202 under Vitest, 20 under Deno,
+235 tests run in CI on every pull request -- 215 under Vitest, 20 under Deno,
 the two counted separately because the Deno suite drives the deployed edge
 function handlers directly through a routed fetch stub rather than importing
 them into the Vitest/jsdom environment they don't run in. Alongside them: lint,
