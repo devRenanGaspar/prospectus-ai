@@ -115,7 +115,7 @@ const LeadDetail = () => {
   const handleSend = async () => {
     const result = messageSchema.safeParse(newMessage);
     if (!result.success) {
-      toast.error(result.error.errors[0].message);
+      toast.error(result.error.issues[0].message);
       return;
     }
     const loadingId = toast.loading("Verificando conexão do WhatsApp...");
@@ -134,7 +134,7 @@ const LeadDetail = () => {
   const handleSaveCopy = () => {
     const result = copySchema.safeParse(copyDraft);
     if (!result.success) {
-      toast.error(result.error.errors[0].message);
+      toast.error(result.error.issues[0].message);
       return;
     }
     updateCopy.mutate({ leadId: lead.id, copy: result.data }, {

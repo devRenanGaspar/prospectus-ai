@@ -23,7 +23,9 @@ import { z } from "zod";
  * `webhook-proxy`.
  */
 
-const uuid = z.string().uuid();
+// `guid`, not `uuid`: since zod 4 `uuid` also enforces the RFC version/variant
+// bits, which Postgres does not -- it would reject ids the database accepts.
+const uuid = z.guid();
 
 // index.ts sanitizes empty strings to null for these before insert — model
 // nullability as it actually behaves, not as "always present."
@@ -111,7 +113,8 @@ const QUERY_LEADS_FILTER_COLUMNS = [
 export const queryLeadsRequestSchema = z.object({
   action: z.literal("query_leads"),
   filters: z
-    .record(z.enum(QUERY_LEADS_FILTER_COLUMNS), z.union([z.string(), z.null()]))
+    // `partialRecord`: since zod 4 a plain record over an enum requires every key.
+    .partialRecord(z.enum(QUERY_LEADS_FILTER_COLUMNS), z.union([z.string(), z.null()]))
     .refine((f) => Object.keys(f).length > 0, "filters object required (non-empty)"),
   limit: z.number().int().positive().max(200).optional(),
   has_website: z.boolean().nullable().optional(),

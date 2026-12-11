@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import SEO from "@/components/SEO";
@@ -50,7 +50,7 @@ const sdrDaySlotSchema = z.object({
 });
 
 const sdrAvailabilitySchema = z.object({
-  days: z.record(sdrDaySlotSchema).default({}),
+  days: z.record(z.string(), sdrDaySlotSchema).default({}),
   lunch: sdrDaySlotSchema.default({ enabled: true, start: "12:00", end: "13:00" }),
 });
 
@@ -282,7 +282,10 @@ const Context = () => {
   const savedTimerRef = useRef<ReturnType<typeof setTimeout>>();
 
   const form = useForm<AgencyFormData>({
-    resolver: zodResolver(agencySchema),
+    // The schema's `.default()`s make its input type looser than its output, and
+    // the resolver reports both. The form is typed by the output, as it always
+    // was; a field missing from stored data is filled by the schema on submit.
+    resolver: zodResolver(agencySchema) as Resolver<AgencyFormData>,
     defaultValues: {
       name: "",
       ownerName: "",

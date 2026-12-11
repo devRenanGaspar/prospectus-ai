@@ -9,6 +9,7 @@ import {
 } from "../_shared/operational-telemetry.ts";
 import { bearerToken, timingSafeEqualStr } from "../_shared/auth.ts";
 import { isAuthorizedForAction } from "../_shared/sensitive-actions.ts";
+import { normalizeBrazilPhone } from "../_shared/phone.ts";
 import {
   pickInsertableLeadColumns,
   pickUpdatableLeadColumns,
@@ -505,9 +506,27 @@ export async function handler(req: Request): Promise<Response> {
             headers: { ...corsHeaders, "Content-Type": "application/json" },
           });
         }
+        // The number names the per-tenant agent tables, so it is canonicalised
+        // here as well as in the browser: this is the path n8n writes through,
+        // and a number with no country code could have arrived here just as
+        // easily as it
+        // did from the Settings input. A value that cannot be read is reported
+        // rather than stored -- the database trigger refuses it anyway, and a
+        // 400 naming the field beats a 500 from a raised exception.
+        let normalizedNumber: string | null = null;
+        if (whatsapp_number !== undefined && whatsapp_number !== null && String(whatsapp_number) !== "") {
+          normalizedNumber = normalizeBrazilPhone(String(whatsapp_number));
+          if (normalizedNumber === null) {
+            return new Response(
+              JSON.stringify({ error: "invalid whatsapp_number", error_code: "INVALID_WHATSAPP_NUMBER" }),
+              { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+            );
+          }
+        }
+
         const updateData: Record<string, unknown> = {};
         if (whatsapp_status !== undefined) updateData.whatsapp_status = whatsapp_status;
-        if (whatsapp_number !== undefined) updateData.whatsapp_number = whatsapp_number;
+        if (whatsapp_number !== undefined) updateData.whatsapp_number = normalizedNumber;
         if (whatsapp_photo !== undefined) updateData.whatsapp_photo = whatsapp_photo;
         if (n8n_workflow_id !== undefined) updateData.n8n_workflow_id = n8n_workflow_id;
 
@@ -737,7 +756,13 @@ export async function handler(req: Request): Promise<Response> {
         const { data: ctxData, error: ctxError } = await admin
           .from("profiles")
           .select("id, agency_name, business_type, owner_name, sdr_name, context_persona, context_icp, context_faq, sdr_phone, sdr_availability, google_calendar_email")
-          .eq("whatsapp_number", ctxPhone)
+          // Matched on the canonical form. Every stored number is normalised
+          // (migration 20261209120000), so comparing the raw string would make
+          // this lookup depend on n8n sending the exact same formatting --
+          // which is how a `+` or a JID suffix turns into a 404 and a lead with
+          // no agency context. Falls back to the raw value if the input cannot
+          // be normalised, so nothing that matches today stops matching.
+          .eq("whatsapp_number", normalizeBrazilPhone(ctxPhone) ?? ctxPhone)
           .limit(1)
           .maybeSingle();
         if (ctxError) throw ctxError;
